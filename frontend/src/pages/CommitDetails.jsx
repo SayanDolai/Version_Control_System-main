@@ -1,185 +1,195 @@
-
-
-import { useNavigate, useParams } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 
 import Header from "../components/Header";
-import Sidebar from "../components/SideBar";
-
-import commits from "../datas/mockCommits";
+import SideBar from "../components/SideBar";
 
 function CommitDetails() {
 
-  const navigate = useNavigate();
+    const { hash } = useParams();
 
-  const { hash } = useParams();
+    const navigate = useNavigate();
 
-  const commit = commits.find(
-    (item) => item.hash === hash
-  );
+    const [commit, setCommit] = useState(null);
 
-  if (!commit) {
+    const [loading, setLoading] = useState(true);
+
+    const [error, setError] = useState("");
+
+
+    // Fetch individual commit details
+    const fetchCommit = async () => {
+
+        try {
+
+            setLoading(true);
+            setError("");
+
+            const response = await fetch(`/api/commit/${hash}`);
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    data.message || "Unable to fetch commit details"
+                );
+            }
+
+            setCommit(data.commit);
+
+        }
+        catch (err) {
+
+            setError(err.message);
+
+        }
+        finally {
+
+            setLoading(false);
+
+        }
+
+    };
+
+
+    useEffect(() => {
+
+        fetchCommit();
+
+    }, [hash]);
+
+
     return (
-      <div className="app">
 
-        <Header />
+        <div className="app">
 
-        <div className="layout">
+            <Header />
 
-          <Sidebar />
+            <div className="main-layout">
 
-          <main className="main-content">
+                <SideBar />
 
-            <h2>Commit not found</h2>
+                <main className="content">
 
-            <button
-              onClick={() => navigate("/repo/commits")}
-            >
-              Back to commits
-            </button>
+                    <button onClick={() => navigate("/repo/commits")}>
+                        Back to Commits
+                    </button>
 
-          </main>
+
+                    {loading && (
+                        <p>Loading commit details...</p>
+                    )}
+
+
+                    {error && (
+
+                        <div>
+
+                            <p>Error: {error}</p>
+
+                            <button onClick={fetchCommit}>
+                                Retry
+                            </button>
+
+                        </div>
+
+                    )}
+
+
+                    {!loading && !error && commit && (
+
+                        <div className="commit-details">
+
+                            <h2>Commit Details</h2>
+
+                            <section className="changes-section">
+
+                                <h3>Commit Information</h3>
+
+                                <p>
+                                    <strong>Message:</strong>{" "}
+                                    {commit.message}
+                                </p>
+
+                                <p>
+                                    <strong>Commit Hash:</strong>{" "}
+                                    {commit.hash}
+                                </p>
+
+                                <p>
+                                    <strong>Parent Hash:</strong>{" "}
+                                    {commit.parentHash || "Initial Commit"}
+                                </p>
+
+                                <p>
+                                    <strong>Tree Hash:</strong>{" "}
+                                    {commit.treeHash}
+                                </p>
+
+                                <p>
+                                    <strong>Timestamp:</strong>{" "}
+                                    {commit.timestamp}
+                                </p>
+
+                            </section>
+
+
+                            <section className="changes-section">
+
+                                <h3>
+                                    Files in this Commit ({commit.files.length})
+                                </h3>
+
+                                {commit.files.length === 0 ? (
+
+                                    <p>No files found in this commit.</p>
+
+                                ) : (
+
+                                    commit.files.map((file, index) => (
+
+                                        <div
+                                            key={`${file.path}-${index}`}
+                                            className="commit-file"
+                                        >
+
+                                            <p>
+                                                <strong>File:</strong>{" "}
+                                                {file.path}
+                                            </p>
+
+                                            <p>
+                                                <strong>Type:</strong>{" "}
+                                                {file.type}
+                                            </p>
+
+                                            <p>
+                                                <strong>Blob Hash:</strong>{" "}
+                                                {file.hash}
+                                            </p>
+
+                                            <hr />
+
+                                        </div>
+
+                                    ))
+
+                                )}
+
+                            </section>
+
+                        </div>
+
+                    )}
+
+                </main>
+
+            </div>
 
         </div>
 
-      </div>
     );
-  }
 
-  return (
-    <div className="app">
-
-      <Header />
-
-      <div className="layout">
-
-        <Sidebar />
-
-        <main className="main-content">
-
-          <button
-            className="back-button"
-            onClick={() => navigate("/repo/commits")}
-          >
-            ← Back to commits
-          </button>
-
-          <div className="commit-details">
-
-            <div className="commit-details-header">
-
-              <h1>
-                {commit.message}
-              </h1>
-
-              <div className="commit-full-hash">
-                {commit.hash}
-              </div>
-
-            </div>
-
-            <div className="commit-author">
-
-              <div className="commit-avatar">
-                S
-              </div>
-
-              <div>
-
-                <strong>
-                  {commit.author}
-                </strong>
-
-                <p>
-                  {commit.email}
-                </p>
-
-              </div>
-
-            </div>
-
-            <div className="commit-date">
-              Committed on {commit.date}
-            </div>
-
-            <div className="commit-parent">
-
-              <span>
-                Parent
-              </span>
-
-              {commit.parents.length > 0 ? (
-
-                <button
-                  onClick={() =>
-                    navigate(
-                      `/repo/commit/${commit.parents[0]}`
-                    )
-                  }
-                >
-                  {commit.parents[0]}
-                </button>
-
-              ) : (
-                <span className="root-commit">
-                  Root commit
-                </span>
-              )}
-
-            </div>
-
-            <div className="changes-section">
-
-              <div className="changes-header">
-
-                <h2>
-                  Changes
-                </h2>
-
-                <span>
-                  {commit.changes.length} files
-                </span>
-
-              </div>
-
-              <div className="changes-list">
-
-                {commit.changes.map((change) => (
-
-                  <div
-                    className="change-item"
-                    key={change.file}
-                  >
-
-                    <span
-                      className={`change-status ${change.status}`}
-                    >
-                      {change.status === "added"
-                        ? "+"
-                        : change.status === "modified"
-                        ? "M"
-                        : "-"}
-                    </span>
-
-                    <span>
-                      {change.file}
-                    </span>
-
-                  </div>
-
-                ))}
-
-              </div>
-
-            </div>
-
-          </div>
-
-        </main>
-
-      </div>
-
-    </div>
-  );
 }
 
 export default CommitDetails;

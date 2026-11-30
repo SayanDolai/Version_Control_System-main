@@ -168,3 +168,26 @@ void Index::clear() {
 
     cout << "Staging area cleared successfully!" << endl;
 }
+
+
+
+// Remove a file from the staging area
+void Index::remove(const string& filePath){
+    auto it = entries.begin();
+
+    while (it != entries.end()){
+        if (it->filePath == filePath){
+            entries.erase(it);
+            save();
+
+            cout << "File removed from staging area: "
+                 << filePath << endl;
+
+            return;
+        }
+
+        ++it;
+    }
+
+    throw runtime_error("File is not staged");
+}

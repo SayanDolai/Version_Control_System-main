@@ -1,6 +1,6 @@
 #include <iostream>
 #include <stdexcept>
-#include "checkout.h"
+#include "../include/checkout.h"
 
 using namespace std;
 

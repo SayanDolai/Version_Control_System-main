@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 import Header from "../components/Header";
 import Sidebar from "../components/SideBar";
@@ -10,69 +10,248 @@ import FileExplorer from "../components/FileExplorer";
 import FileViewer from "../components/FileViewer";
 
 import repository from "../datas/mockRepositoryData";
-import fileTree from "../datas/mockFiles";
-import fileContents from "../datas/mockFileContent";
+
+
+// Convert flat backend response into a tree
+function buildFileTree(files) {
+
+    const root = [];
+
+    const map = {};
+
+    files.forEach((file) => {
+
+        const item = {
+
+            name: file.name,
+
+            path: file.path,
+
+            type: file.directory ? "directory" : "file",
+
+            children: []
+
+        };
+
+        map[file.path] = item;
+
+    });
+
+
+    files.forEach((file) => {
+
+        const item = map[file.path];
+
+        const lastSlash = file.path.lastIndexOf("/");
+
+        if (lastSlash === -1) {
+
+            root.push(item);
+
+        } else {
+
+            const parentPath = file.path.substring(0, lastSlash);
+
+            if (map[parentPath]) {
+
+                map[parentPath].children.push(item);
+
+            }
+
+        }
+
+    });
+
+
+    return root;
+
+}
+
 
 function Repository() {
 
-  const [selectedFile, setSelectedFile] = useState(null);
+    const [selectedFile, setSelectedFile] = useState(null);
 
-  const handleFileClick = (file) => {
-    setSelectedFile(file);
-  };
+    const [fileContents, setFileContents] = useState("");
 
-  const handleCloseViewer = () => {
-    setSelectedFile(null);
-  };
+    const [files, setFiles] = useState([]);
 
-  return (
-    <div className="app">
+    const [loading, setLoading] = useState(true);
 
-      <Header />
+    const [error, setError] = useState("");
 
-      <div className="layout">
+    const [fileLoading, setFileLoading] = useState(false);
 
-        <Sidebar />
 
-        <main className="main-content">
+    // Fetch repository files
+    const fetchFiles = async () => {
 
-          <RepositoryHeader
-            repository={repository}
-          />
+        try {
 
-          <RepositoryStats
-            stats={repository.stats}
-          />
+            setLoading(true);
 
-          <div className="repository-workspace">
+            setError("");
 
-            <FileExplorer
-              files={fileTree}
-              onFileClick={handleFileClick}
-            />
+            const response = await fetch("/api/files");
 
-            <FileViewer
-              file={selectedFile}
-              content={
-                selectedFile
-                  ? fileContents[selectedFile.path] || "No content available."
-                  : ""
-              }
-              onClose={handleCloseViewer}
-            />
+            const data = await response.json();
 
-          </div>
+            if (!response.ok) {
 
-          <RecentCommits
-            commits={repository.commits}
-          />
+                throw new Error(data.message || "Unable to fetch files");
 
-        </main>
+            }
 
-      </div>
+            setFiles(buildFileTree(data.files));
 
-    </div>
-  );
+        }
+
+        catch (err) {
+
+            setError(err.message);
+
+        }
+
+        finally {
+
+            setLoading(false);
+
+        }
+
+    };
+
+
+    // Load files when page opens
+    useEffect(() => {
+
+        fetchFiles();
+
+    }, []);
+
+
+    // Open an individual file
+    const handleFileClick = async (file) => {
+
+        try {
+
+            setSelectedFile(file);
+
+            setFileContents("");
+
+            setFileLoading(true);
+
+            const response = await fetch(
+                `/api/file?path=${encodeURIComponent(file.path)}`
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+
+                throw new Error(data.message || "Unable to read file");
+
+            }
+
+            setFileContents(data.content);
+
+        }
+
+        catch (err) {
+
+            setFileContents(`Error: ${err.message}`);
+
+        }
+
+        finally {
+
+            setFileLoading(false);
+
+        }
+
+    };
+
+
+    // Close file viewer
+    const handleCloseViewer = () => {
+
+        setSelectedFile(null);
+
+        setFileContents("");
+
+    };
+
+
+    return (
+
+        <div className="app">
+
+            <Header />
+
+            <div className="layout">
+
+                <Sidebar />
+
+                <main className="main-content">
+
+                    <RepositoryHeader
+                        repository={repository}
+                    />
+
+                    <RepositoryStats
+                        stats={repository.stats}
+                    />
+
+
+                    <div className="repository-workspace">
+
+                        <FileExplorer
+
+                            files={files}
+
+                            onFileClick={handleFileClick}
+
+                            loading={loading}
+
+                            error={error}
+
+                        />
+
+
+                        <div style={{ flex: 1 }}>
+
+                            {fileLoading && (
+
+                                <p>Loading file contents...</p>
+
+                            )}
+
+                            <FileViewer
+
+                                file={selectedFile}
+
+                                content={fileContents}
+
+                                onClose={handleCloseViewer}
+
+                            />
+
+                        </div>
+
+                    </div>
+
+
+                    <RecentCommits
+                        commits={repository.commits}
+                    />
+
+                </main>
+
+            </div>
+
+        </div>
+
+    );
+
 }
 
 export default Repository;

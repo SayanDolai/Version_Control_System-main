@@ -41,6 +41,9 @@ public:
 
     // Remove all staged entries
     void clear();
+
+    // Remove a file from the staging area
+    void remove(const string& filePath);
 };
 
 #endif

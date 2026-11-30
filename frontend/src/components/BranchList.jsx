@@ -1,137 +1,295 @@
-import { useState } from "react";
-import branchesData from "../datas/mockBranches";
+import { useState, useEffect } from "react";
 import BranchItem from "./BranchItem";
 
 function BranchList() {
-  const [branches, setBranches] = useState(branchesData);
 
-  const [showCreateForm, setShowCreateForm] = useState(false);
+    const [branches, setBranches] = useState([]);
 
-  const [newBranchName, setNewBranchName] = useState("");
+    const [currentBranch, setCurrentBranch] = useState("");
 
-  const handleSwitch = (branch) => {
-    setBranches((prevBranches) =>
-      prevBranches.map((item) => ({
-        ...item,
-        current: item.name === branch.name,
-      }))
-    );
-  };
+    const [newBranchName, setNewBranchName] = useState("");
 
-  const handleDelete = (branch) => {
-    const confirmed = window.confirm(
-      `Delete branch "${branch.name}"?`
-    );
+    const [showCreateForm, setShowCreateForm] = useState(false);
 
-    if (!confirmed) return;
+    const [loading, setLoading] = useState(true);
 
-    setBranches((prevBranches) =>
-      prevBranches.filter(
-        (item) => item.name !== branch.name
-      )
-    );
-  };
+    const [processing, setProcessing] = useState(false);
 
-  const handleCreateBranch = () => {
-    const name = newBranchName.trim();
+    const [error, setError] = useState("");
 
-    if (!name) return;
 
-    const alreadyExists = branches.some(
-      (branch) => branch.name === name
-    );
+    // Fetch branches
+    const fetchBranches = async () => {
+    try {
+        setLoading(true);
+        setError("");
 
-    if (alreadyExists) {
-      alert("Branch already exists.");
-      return;
+        const response = await fetch("/api/branches");
+
+        if (!response.ok) {
+            throw new Error("Failed to fetch branches");
+        }
+
+        const data = await response.json();
+
+        if (!data.success) {
+            throw new Error("Could not load branches");
+        }
+
+        setBranches(data.branches);
+
+    } catch (err) {
+        setError(err.message);
+    } finally {
+        setLoading(false);
     }
+};
 
-    const newBranch = {
-      name,
-      current: false,
-      protected: false,
-      latestCommit: branches.find(
-        (branch) => branch.current
-      )?.latestCommit || "000000",
-      latestMessage: "Created from current branch",
-      author: "Sayan",
-      updated: "Just now",
-      commits: 0,
+
+    useEffect(() => {
+
+        fetchBranches();
+
+    }, []);
+
+
+    // Create branch
+    const handleCreateBranch = async () => {
+
+        const name = newBranchName.trim();
+
+        if (!name) {
+            alert("Please enter a branch name.");
+            return;
+        }
+
+        try {
+
+            setProcessing(true);
+
+            const response = await fetch("/api/branches", {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    name: name
+                })
+
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Branch creation failed");
+            }
+
+            alert(data.message || "Branch created successfully!");
+
+            setNewBranchName("");
+
+            setShowCreateForm(false);
+
+            await fetchBranches();
+
+        }
+        catch (err) {
+
+            alert(err.message);
+
+        }
+        finally {
+
+            setProcessing(false);
+
+        }
+
     };
 
-    setBranches((prevBranches) => [
-      ...prevBranches,
-      newBranch,
-    ]);
 
-    setNewBranchName("");
-    setShowCreateForm(false);
-  };
+    // Switch branch
+    const handleSwitch = async (branch) => {
 
-  return (
-    <div className="branch-page">
-      <div className="branch-header">
-        <div>
-          <h2>Branches</h2>
+        if (branch.name === currentBranch) {
+            return;
+        }
 
-          <p>
-            Manage branches for this repository
-          </p>
-        </div>
+        const confirmed = window.confirm(
+            `Switch to branch "${branch.name}"?`
+        );
 
-        <button
-          className="create-branch-button"
-          onClick={() =>
-            setShowCreateForm(!showCreateForm)
-          }
-        >
-          + New branch
-        </button>
-      </div>
+        if (!confirmed) return;
 
-      {showCreateForm && (
-        <div className="create-branch-form">
-          <input
-            type="text"
-            placeholder="Enter branch name..."
-            value={newBranchName}
-            onChange={(e) =>
-              setNewBranchName(e.target.value)
+        try {
+
+            setProcessing(true);
+
+            const response = await fetch("/api/checkout", {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: branch.name
+
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Branch switching failed");
             }
-          />
 
-          <button onClick={handleCreateBranch}>
-            Create
-          </button>
+            alert(data.message || "Branch switched successfully!");
 
-          <button
-            className="cancel-button"
-            onClick={() => {
-              setShowCreateForm(false);
-              setNewBranchName("");
-            }}
-          >
-            Cancel
-          </button>
+            await fetchBranches();
+
+        }
+        catch (err) {
+
+            alert(err.message);
+
+        }
+        finally {
+
+            setProcessing(false);
+
+        }
+
+    };
+
+
+    if (loading) {
+        return <p>Loading branches...</p>;
+    }
+
+
+    if (error) {
+
+        return (
+
+            <div>
+
+                <p>Error: {error}</p>
+
+                <button onClick={fetchBranches}>
+                    Retry
+                </button>
+
+            </div>
+
+        );
+
+    }
+
+
+    return (
+
+        <div className="branch-page">
+
+            <div className="branch-header">
+
+                <div>
+
+                    <h2>Branches</h2>
+
+                    <p>
+                        Manage branches for this repository.
+                    </p>
+
+                </div>
+
+                <button
+                    className="create-branch-button"
+                    onClick={() => setShowCreateForm(!showCreateForm)}
+                    disabled={processing}
+                >
+                    + New branch
+                </button>
+
+            </div>
+
+
+            {/* Create Branch Form */}
+
+            {showCreateForm && (
+
+                <div className="create-branch-form">
+
+                    <input
+                        type="text"
+                        placeholder="Enter branch name..."
+                        value={newBranchName}
+                        onChange={(e) => setNewBranchName(e.target.value)}
+                        disabled={processing}
+                    />
+
+                    <button
+                        onClick={handleCreateBranch}
+                        disabled={processing}
+                    >
+                        Create
+                    </button>
+
+                    <button
+                        className="cancel-button"
+                        onClick={() => {
+                            setShowCreateForm(false);
+                            setNewBranchName("");
+                        }}
+                        disabled={processing}
+                    >
+                        Cancel
+                    </button>
+
+                </div>
+
+            )}
+
+
+            {/* Branch Count */}
+
+            <div className="branch-count">
+                {branches.length} branches
+            </div>
+
+
+            {/* Branch List */}
+
+            <div className="branch-list">
+
+                {branches.length === 0 ? (
+
+                    <p>No branches found.</p>
+
+                ) : (
+
+                    branches.map(branch => (
+
+                        <BranchItem
+                            key={branch.name}
+                            branch={branch}
+                            onSwitch={handleSwitch}
+                            onDelete={() => {
+                                alert("Branch deletion will be implemented next.");
+                            }}
+                        />
+
+                    ))
+
+                )}
+
+            </div>
+
         </div>
-      )}
 
-      <div className="branch-count">
-        {branches.length} branches
-      </div>
+    );
 
-      <div className="branch-list">
-        {branches.map((branch) => (
-          <BranchItem
-            key={branch.name}
-            branch={branch}
-            onSwitch={handleSwitch}
-            onDelete={handleDelete}
-          />
-        ))}
-      </div>
-    </div>
-  );
 }
 
 export default BranchList;

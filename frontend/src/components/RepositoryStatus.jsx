@@ -1,195 +1,388 @@
-
-import { useState } from "react";
-import statusData from "../datas/mockStatus";
+import { useState, useEffect } from "react";
 import StatusFile from "./StatusFile";
 
 function RepositoryStatus() {
-  const [unstagedFiles, setUnstagedFiles] = useState([
-    ...statusData.modified,
-    ...statusData.added,
-    ...statusData.deleted,
-  ]);
 
-  const [stagedFiles, setStagedFiles] = useState([]);
+    const [status, setStatus] = useState({
+        staged: [],
+        modified: [],
+        deleted: [],
+        untracked: []
+    });
 
-  const handleStage = (file) => {
-    setUnstagedFiles((files) =>
-      files.filter((item) => item.path !== file.path)
-    );
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+    const [processing, setProcessing] = useState(false);
 
-    setStagedFiles((files) => [...files, file]);
-  };
+    // New state for commit message
+    const [commitMessage, setCommitMessage] = useState("");
 
-  const handleUnstage = (file) => {
-    setStagedFiles((files) =>
-      files.filter((item) => item.path !== file.path)
-    );
 
-    setUnstagedFiles((files) => [...files, file]);
-  };
+    // Fetch repository status
+    const fetchStatus = async () => {
 
-  return (
-    <div className="status-page">
+        try {
 
-      <div className="status-header">
-        <div>
-          <h2>Changes</h2>
+            setError("");
 
-          <p>
-            Review and stage changes before committing.
-          </p>
-        </div>
-      </div>
+            const response = await fetch("/api/status");
 
-      {/* Staged Changes */}
+            const data = await response.json();
 
-      <section className="changes-section">
+            if (!response.ok) {
+                throw new Error(data.message);
+            }
 
-        <div className="changes-section-header">
-          <div>
-            <h3>Staged Changes</h3>
+            setStatus(data);
 
-            <span>
-              {stagedFiles.length} files
-            </span>
-          </div>
-        </div>
+        }
+        catch (err) {
 
-        {stagedFiles.length === 0 ? (
-          <div className="empty-changes">
-            No staged changes
-          </div>
-        ) : (
-          <div className="status-files">
-            {stagedFiles.map((file) => (
-              <StatusFile
-                key={file.path}
-                file={file}
-                staged={true}
-                onUnstage={handleUnstage}
-                onStage={handleStage}
-              />
-            ))}
-          </div>
-        )}
+            setError(err.message);
 
-      </section>
+        }
+        finally {
 
-      {/* Unstaged Changes */}
+            setLoading(false);
 
-      <section className="changes-section">
+        }
 
-        <div className="changes-section-header">
-          <div>
-            <h3>Changes</h3>
+    };
 
-            <span>
-              {unstagedFiles.length} files
-            </span>
-          </div>
 
-          {unstagedFiles.length > 0 && (
-            <button
-              className="stage-all-button"
-              onClick={() => {
-                setStagedFiles((files) => [
-                  ...files,
-                  ...unstagedFiles,
-                ]);
+    useEffect(() => {
 
-                setUnstagedFiles([]);
-              }}
-            >
-              Stage all
-            </button>
-          )}
-        </div>
+        fetchStatus();
 
-        {unstagedFiles.length === 0 ? (
-          <div className="empty-changes">
-            Working tree clean
-          </div>
-        ) : (
-          <div className="status-files">
-            {unstagedFiles.map((file) => (
-              <StatusFile
-                key={file.path}
-                file={file}
-                staged={false}
-                onStage={handleStage}
-                onUnstage={handleUnstage}
-              />
-            ))}
-          </div>
-        )}
+    }, []);
 
-      </section>
 
-      {/* Commit */}
+    // Stage a file
+    const handleStage = async (file) => {
 
-      <CommitBox
-        stagedFiles={stagedFiles}
-        setStagedFiles={setStagedFiles}
-        setUnstagedFiles={setUnstagedFiles}
-      />
+        try {
 
-    </div>
-  );
-}
+            setProcessing(true);
 
-function CommitBox({
-  stagedFiles,
-  setStagedFiles,
-  setUnstagedFiles,
-}) {
-  const [message, setMessage] = useState("");
+            const response = await fetch("/api/add", {
 
-  const handleCommit = () => {
-    if (stagedFiles.length === 0) {
-      alert("No staged changes to commit.");
-      return;
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "text/plain"
+                },
+
+                body: file.path
+
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message);
+            }
+
+            alert(data.message);
+
+            await fetchStatus();
+
+        }
+        catch (err) {
+
+            alert(err.message);
+
+        }
+        finally {
+
+            setProcessing(false);
+
+        }
+
+    };
+
+
+    // Unstage a file
+    const handleUnstage = async (file) => {
+
+        try {
+
+            setProcessing(true);
+
+            const response = await fetch("/api/unstage", {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "text/plain"
+                },
+
+                body: file.path
+
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message);
+            }
+
+            alert(data.message);
+
+            await fetchStatus();
+
+        }
+        catch (err) {
+
+            alert(err.message);
+
+        }
+        finally {
+
+            setProcessing(false);
+
+        }
+
+    };
+
+
+    // Create a commit
+    const handleCommit = async () => {
+
+        if (commitMessage.trim() === "") {
+
+            alert("Please enter a commit message.");
+
+            return;
+
+        }
+
+        if (status.staged.length === 0) {
+
+            alert("Please stage at least one file before committing.");
+
+            return;
+
+        }
+
+        try {
+
+            setProcessing(true);
+
+            const response = await fetch("/api/commit", {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "text/plain"
+                },
+
+                body: commitMessage.trim()
+
+            });
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message);
+            }
+
+            alert(
+                "Commit created successfully!\n\nCommit Hash: " +
+                data.commitHash
+            );
+
+            // Clear commit message
+            setCommitMessage("");
+
+            // Refresh repository status
+            await fetchStatus();
+
+        }
+        catch (err) {
+
+            alert("Commit failed: " + err.message);
+
+        }
+        finally {
+
+            setProcessing(false);
+
+        }
+
+    };
+
+
+    if (loading) {
+        return <p>Loading repository status...</p>;
     }
 
-    if (!message.trim()) {
-      alert("Please enter a commit message.");
-      return;
+
+    if (error) {
+
+        return (
+
+            <div>
+
+                <p>Error: {error}</p>
+
+                <button onClick={fetchStatus}>
+                    Retry
+                </button>
+
+            </div>
+
+        );
+
     }
 
-    alert(`Commit created: ${message}`);
 
-    setStagedFiles([]);
-    setMessage("");
-  };
+    const unstagedFiles = [
 
-  return (
-    <section className="commit-box">
+        ...status.modified.map(file => ({
+            ...file,
+            status: "modified"
+        })),
 
-      <h3>Commit changes</h3>
+        ...status.deleted.map(file => ({
+            ...file,
+            status: "deleted"
+        })),
 
-      <textarea
-        placeholder="Commit message..."
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-      />
+        ...status.untracked.map(file => ({
+            ...file,
+            status: "untracked"
+        }))
 
-      <div className="commit-box-footer">
+    ];
 
-        <span>
-          {stagedFiles.length} files staged
-        </span>
 
-        <button
-          className="commit-button"
-          onClick={handleCommit}
-          disabled={stagedFiles.length === 0}
-        >
-          Commit changes
-        </button>
+    return (
 
-      </div>
+        <div className="status-page">
 
-    </section>
-  );
+            <div className="status-header">
+
+                <div>
+
+                    <h2>Repository Status</h2>
+
+                    <p>
+                        Manage your staged and unstaged changes.
+                    </p>
+
+                </div>
+
+                <button
+                    onClick={fetchStatus}
+                    disabled={processing}
+                >
+                    Refresh
+                </button>
+
+            </div>
+
+
+            {/* Staged Changes */}
+
+            <section className="changes-section">
+
+                <h3>
+                    Staged Changes ({status.staged.length})
+                </h3>
+
+                {status.staged.length === 0 ? (
+
+                    <p>No staged changes</p>
+
+                ) : (
+
+                    status.staged.map(file => (
+
+                        <StatusFile
+                            key={file.path}
+                            file={{ ...file, status: "added" }}
+                            staged={true}
+                            onUnstage={handleUnstage}
+                        />
+
+                    ))
+
+                )}
+
+            </section>
+
+
+            {/* Unstaged Changes */}
+
+            <section className="changes-section">
+
+                <h3>
+                    Unstaged Changes ({unstagedFiles.length})
+                </h3>
+
+                {unstagedFiles.length === 0 ? (
+
+                    <p>Working tree clean</p>
+
+                ) : (
+
+                    unstagedFiles.map(file => (
+
+                        <StatusFile
+                            key={file.path}
+                            file={file}
+                            staged={false}
+                            onStage={handleStage}
+                        />
+
+                    ))
+
+                )}
+
+            </section>
+
+
+            {/* Commit Section */}
+
+            <section className="changes-section">
+
+                <h3>Create Commit</h3>
+
+                <input
+                    type="text"
+                    placeholder="Enter commit message..."
+                    value={commitMessage}
+                    onChange={(e) => setCommitMessage(e.target.value)}
+                    disabled={processing}
+                />
+
+                <button
+                    onClick={handleCommit}
+                    disabled={
+                        processing ||
+                        status.staged.length === 0 ||
+                        commitMessage.trim() === ""
+                    }
+                >
+
+                    {processing ? "Processing..." : "Commit Changes"}
+
+                </button>
+
+                {status.staged.length === 0 && (
+
+                    <p>
+                        Stage files before creating a commit.
+                    </p>
+
+                )}
+
+            </section>
+
+        </div>
+
+    );
+
 }
 
 export default RepositoryStatus;
